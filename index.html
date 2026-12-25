@@ -74,7 +74,8 @@ th { text-align: left; font-weight: 400; padding-right: 8px; }
 .formulas dt { font-size: .8125rem; color: var(--sub); }
 .formulas dd { margin: 0; font-size: .9375rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .formulas b { white-space: nowrap; }
-details { margin-top: 12px; } summary { cursor: pointer; padding: 8px 0; }
+details { margin-top: 12px; } summary { cursor: pointer; padding: 10px 0; }
+details + details { margin-top: 0; }
 details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--sub); }
 </style>
 </head>
@@ -168,11 +169,11 @@ details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--su
         <p class="note">2本以上ある当たりは、1本以上残っている確率です。</p>
       </div>
     </div>
-    <div id="formulaBox" hidden>
-      <h2 style="margin-top:20px">計算式</h2>
+    <details id="formulaBox" hidden>
+      <summary>計算式</summary>
       <dl class="formulas" id="formulas"></dl>
       <p class="note" id="combNote">C(a, b) は、a口からb口を選ぶ組み合わせの数です。</p>
-    </div>
+    </details>
     <details>
       <summary>計算の前提</summary>
       <ul>
