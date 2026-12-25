@@ -208,7 +208,7 @@ details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--su
   </section>
 </main>
 <!-- v は calc.js の内容から決まる値。古いキャッシュとの食い違いを防ぐ(calc.test.js で確認) -->
-<script src="calc.js?v=16533a3a"></script>
+<script src="calc.js?v=5fbb0c83"></script>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -339,16 +339,16 @@ const short = (n) => (n >= 10000 && n % 1000 === 0 ? (n / 10000).toLocaleString(
 function showHist(r) {
   $('distBox').hidden = r.dist.length < 2;
   if (r.dist.length < 2) return;
-  const { step, rows, locate } = Oripa.histogram(r.dist);
+  const { rows, locate } = Oripa.histogram(r.dist);
   const max = Math.max(...rows.map((x) => x.p));
   const label = (x) => {
+    const { step } = x;
     if (!step) return signed(x.value);
-    if (x.sign === 0) return '±0円';
     const s = x.sign > 0 ? '+' : '−';
     const k = Math.abs(x.index);
     const near0 = short((k - 1) * step);
     const far = short(k * step);
-    if (x.whole || (k === 1 && (x.sign > 0 ? x.above : x.below))) return x.sign > 0 ? '勝ち全部' : '負け全部';
+    if (k === 1 && (x.sign > 0 ? x.above : x.below)) return x.sign > 0 ? '勝ち全部' : '負け全部';
     if (x.above) return s + (x.sign > 0 ? near0 + '円超' : far + '円以上');
     if (x.below) return s + (x.sign > 0 ? far + '円以下' : near0 + '円未満');
     return k === 1 ? s + far + '円まで' : s + near0 + '〜' + far + '円';
@@ -361,7 +361,7 @@ function showHist(r) {
   const meanLine = () => items.push(el('li', 'line', '平均 ' + signed(mean)));
   let placed = meanRow >= 0;
   rows.forEach((x, k) => {
-    if (!placed && (step ? x.index * step : x.value) > mean) { meanLine(); placed = true; }
+    if (!placed && x.value > mean) { meanLine(); placed = true; }
     const li = el('li');
     const track = el('span', 'track');
     const bar = el('i', x.sign > 0 ? 'f-win' : x.sign < 0 ? 'f-lose' : 'f-even');
@@ -376,7 +376,7 @@ function showHist(r) {
   });
   if (!placed) meanLine();
   $('hist').replaceChildren(...items);
-  $('distNote').textContent = (step ? '近い収支をまとめて表示しています。' : '起こりうる収支をすべて表示しています。')
+  $('distNote').textContent = (rows.some((x) => x.step) ? '近い収支はまとめています。負けと勝ちでは、1本の棒がまとめる金額の幅が違うことがあります。' : '起こりうる収支をすべて表示しています。')
     + (r.distApprox ? '組み合わせが多いため、分布図・中央値・運の良さ別の収支は概算です。' : '');
 }
 

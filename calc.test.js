@@ -155,25 +155,29 @@ test('分布図は合計100%で、勝ち負けを混ぜない', () => {
   for (const c of [i, many, rare, jackpotLoss, { ...many, price: 2000 }, { ...i, guarantee: 9000 }]) {
     for (const o of [{}, { budget: 0 }]) {
       const r = calculate(c, o);
-      const { step, rows, locate } = histogram(r.dist);
+      const { rows, locate } = histogram(r.dist);
       // 行は収支の低い順に並び、各行の確率はそこに入る結果の合計になる
       const order = r.dist.map(([v]) => rows.indexOf(locate(v)));
       assert.ok(order.every((k, j) => k >= 0 && (j === 0 || k >= order[j - 1])));
       rows.forEach((x, k) => near(x.p, r.dist.reduce((a, [, p], j) => a + (order[j] === k ? p : 0), 0), 1e-9));
-      if (step) for (const [v] of r.dist) {
+      for (const [v] of r.dist) {
         const x = locate(v);
         assert.equal(x.sign, Math.sign(v));
-        if (x.whole || !x.sign) continue;
+        if (!x.step) { assert.equal(x.value, v); continue; }
+        const { step } = x;
         const [from, to] = x.sign > 0 ? [(x.index - 1) * step, x.index * step] : [x.index * step, (x.index + 1) * step];
         assert.ok((v >= from || x.below) && (v <= to || x.above));
       }
-      assert.ok(rows.length <= 11);
+      assert.ok(rows.length <= 13);
       const sum = (s) => rows.filter((x) => s === undefined || x.sign === s).reduce((a, x) => a + x.p, 0);
       near(sum(), 1, 1e-6);
       near(sum(1), r.win, 1e-6);
       near(sum(0), r.even, 1e-6);
     }
   }
+  // 大当たりが高額でも、負けは細かく分かれる
+  const spread = histogram(calculate(many).dist).rows.filter((x) => x.sign < 0);
+  assert.ok(spread.length >= 3, String(spread.length));
   const r = calculate(i);
   assert.equal(r.median, -7000);
   assert.equal(r.lucky, 92000);

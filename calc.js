@@ -120,47 +120,47 @@
     return dist[dist.length - 1][0];
   }
 
-  // 分布図の行を作る。結果が少なければ金額ごと、多ければ切りのよい幅でまとめる。
-  // 0円をまたぐ行は作らず、勝ち・トントン・負けを混ぜない
-  function histogram(dist) {
-    if (dist.length <= 8) {
-      const rows = dist.map(([v, p]) => ({ sign: Math.sign(v), value: v, p }));
-      return { step: 0, rows, locate: (v) => rows.find((r) => r.value === v) };
+  // 勝ち(または負け)だけの分布を行に分ける。結果が limit 通り以下なら金額ごと(step 0)、
+  // 多ければ切りのよい幅でまとめる
+  function sideRows(side, limit) {
+    if (side.length <= limit) {
+      const rows = side.map(([v, p]) => ({ sign: Math.sign(v), step: 0, value: v, p }));
+      return { rows, locate: (v) => rows.find((r) => r.value === v) };
     }
-    const low = quantile(dist, 0.005);
-    const high = quantile(dist, 0.995);
+    const sum = side.reduce((a, [, p]) => a + p, 0);
+    const low = quantile(side, 0.005 * sum);
+    const high = quantile(side, 0.995 * sum);
     const index = (v, step) => Math.sign(v) * Math.ceil(Math.abs(v) / step);
     let step = 1;
     for (let k = 0; ; k++) {
       step = [1, 2, 5][k % 3] * 10 ** Math.floor(k / 3);
-      if (index(high, step) - index(low, step) <= 8) break;
+      if (index(high, step) - index(low, step) < limit) break;
     }
     const lo = index(low, step);
     const hi = index(high, step);
-    const core = [];
-    for (let i = lo; i <= hi; i++) core.push({ sign: Math.sign(i), index: i, p: 0 });
-    // まれな勝ち負けが範囲の外にあるときは、専用の行(whole)を足す
-    const has = (sign) => dist.some(([v]) => Math.sign(v) === sign);
-    const extra = (signs) => signs.filter(has).map((sign) => ({ sign, index: sign, p: 0, whole: sign !== 0 }));
-    const rows = [
-      ...extra([-1, 0].filter((x) => x < Math.sign(lo))), ...core,
-      ...extra([0, 1].filter((x) => x > Math.sign(hi))),
-    ];
-    // その収支が入る行。範囲の外は、勝ち負けが同じ端の行にまとめる
-    const locate = (v) => {
-      const i = index(v, step);
-      if (i >= lo && i <= hi) return core[i - lo];
-      const edge = i < lo ? core[0] : core[core.length - 1];
-      return edge.sign === Math.sign(i) ? edge : rows.find((r) => r.sign === Math.sign(i));
-    };
-    for (const [v, p] of dist) {
+    const rows = [];
+    for (let i = lo; i <= hi; i++) rows.push({ sign: Math.sign(i), step, index: i, value: i * step, p: 0 });
+    // ごくまれな範囲の外の収支は、端の行にまとめる
+    const locate = (v) => rows[Math.max(lo, Math.min(hi, index(v, step))) - lo];
+    for (const [v, p] of side) {
       const row = locate(v);
-      const i = index(v, step);
       row.p += p;
-      if (!row.whole && i < row.index) row.below = true; // これより低い収支も含む
-      if (!row.whole && i > row.index) row.above = true; // これより高い収支も含む
+      if (index(v, step) < lo) row.below = true; // これより低い収支も含む
+      if (index(v, step) > hi) row.above = true; // これより高い収支も含む
     }
-    return { step, rows: rows.filter((r) => r.sign !== 0 || r.p > 0), locate };
+    return { rows, locate };
+  }
+
+  // 分布図の行を作る。負けの細かさが大当たりの金額に引きずられないよう、負けと勝ちで別々に幅を決める
+  function histogram(dist) {
+    const pick = (sign) => dist.filter(([v]) => Math.sign(v) === sign);
+    const parts = [-1, 0, 1].map(pick);
+    const limit = parts[0].length && parts[2].length ? 6 : 8;
+    const sides = parts.map((side) => sideRows(side, limit));
+    return {
+      rows: sides.flatMap((s) => s.rows),
+      locate: (v) => sides[Math.sign(v) + 1].locate(v),
+    };
   }
 
   // 入力の矛盾を { 項目名: メッセージ } で返す。当たりの行は price0, count0 のような名前
