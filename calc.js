@@ -181,7 +181,24 @@
     };
   }
 
-  const api = { calculate, validate };
+  // 計算結果から一言評価を決める。tone は表示色(good / mid / bad)
+  function judge(r) {
+    const profit = Math.round(r.profit);
+    if (r.best < 0) return { tone: 'bad', label: '絶対に買わない方がいい', reason: '一番うまくいっても負けます。' };
+    if (r.best === 0) return { tone: 'bad', label: '買わない方がいい', reason: '一番うまくいってもトントンです。' };
+    if (r.worst > 0) return { tone: 'good', label: 'すぐに買い!', reason: '一番悪い結果でも勝てます。' };
+    if (r.worst === 0) return { tone: 'good', label: 'すぐに買い!', reason: '一番悪い結果でも負けません。' };
+    if (profit > 0 && r.win >= 0.5) {
+      return r.returnRate >= 1.2
+        ? { tone: 'good', label: 'すぐに買い!', reason: '平均で大きくプラス、勝てる確率も半分以上です。' }
+        : { tone: 'good', label: '買ってよし', reason: '平均でプラス、勝てる確率も半分以上です。' };
+    }
+    if (profit > 0) return { tone: 'mid', label: '一発狙いならあり', reason: '平均ではプラスですが、負ける可能性の方が高めです。' };
+    if (r.returnRate >= 0.9) return { tone: 'mid', label: '見送りが無難', reason: profit === 0 ? '平均で損も得もありません。' : '平均では少しマイナスです。' };
+    return { tone: 'bad', label: '買わない方がいい', reason: '平均でマイナスが大きめです。' };
+  }
+
+  const api = { calculate, validate, judge };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Oripa = api;
 })(this);

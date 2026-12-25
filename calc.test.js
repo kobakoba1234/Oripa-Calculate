@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { calculate } = require('./calc.js');
+const { calculate, judge } = require('./calc.js');
 
 const base = {
   price: 1000, total: 10, remaining: 5, buyAll: true, buy: 1,
@@ -85,6 +85,20 @@ test('大きな入力でも時間内に終わる', () => {
   const r = calculate({ price: 1500, total: 100000, remaining: 40000, buyAll: true, buy: 1, guarantee: 111, lastOne: 5, prizes });
   assert.ok(r.win >= 0 && r.win <= 1);
   assert.ok(Date.now() - t < 5000);
+});
+
+test('一言評価', () => {
+  const j = (x) => judge({ best: 100, worst: -100, profit: 10, returnRate: 1.1, win: 0.6, ...x }).label;
+  assert.equal(j({ best: -1 }), '絶対に買わない方がいい');
+  assert.equal(j({ best: 0 }), '買わない方がいい');
+  assert.equal(j({ worst: 1 }), 'すぐに買い!');
+  assert.equal(j({ worst: 0 }), 'すぐに買い!');
+  assert.equal(j({ returnRate: 1.2, win: 0.5 }), 'すぐに買い!');
+  assert.equal(j({ returnRate: 1.19 }), '買ってよし');
+  assert.equal(j({ returnRate: 1.5, win: 0.49 }), '一発狙いならあり');
+  assert.equal(j({ profit: 0, returnRate: 1 }), '見送りが無難');
+  assert.equal(j({ profit: -10, returnRate: 0.9 }), '見送りが無難');
+  assert.equal(j({ profit: -10, returnRate: 0.89 }), '買わない方がいい');
 });
 
 test('入力エラー', () => {
