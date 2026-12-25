@@ -101,6 +101,12 @@ test('一言評価', () => {
   assert.equal(j({ profit: -10, returnRate: 0.89 }), '買わない方がいい');
 });
 
+test('index.html が読み込む calc.js の版が中身と一致する', () => {
+  const read = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, f), 'utf8').replace(/\r\n/g, '\n');
+  const v = require('node:crypto').createHash('sha256').update(read('calc.js')).digest('hex').slice(0, 8);
+  assert.ok(read('index.html').includes(`src="calc.js?v=${v}"`), `index.html の calc.js?v= を ${v} に更新してください`);
+});
+
 test('入力エラー', () => {
   const err = (x) => Object.keys(calculate({ ...base, ...x }).errors || {});
   assert.deepEqual(err({ remaining: 11 }), ['remaining']);

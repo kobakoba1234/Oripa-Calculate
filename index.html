@@ -176,7 +176,8 @@ details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--su
     </details>
   </section>
 </main>
-<script src="calc.js"></script>
+<!-- v は calc.js の内容から決まる値。古いキャッシュとの食い違いを防ぐ(calc.test.js で確認) -->
+<script src="calc.js?v=ddd6ce86"></script>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -266,14 +267,16 @@ function update() {
   }
   $('prizes-err').textContent = v.total === null ? '' : errors.prizes || '';
 
-  const ready = !missing.length && !Object.keys(errors).length;
+  let ready = !missing.length && !Object.keys(errors).length;
+  let failed = false;
+  if (ready) {
+    try { show(Oripa.calculate(input), input); } catch (e) { console.error(e); ready = false; failed = true; }
+  }
   $('out').hidden = !ready;
   $('empty').hidden = ready;
   if (!ready) {
-    $('empty').textContent = missing.length ? missing.join('、') + 'を入力すると結果が出ます。' : '赤い文字の項目を直すと結果が出ます。';
-    return;
+    $('empty').textContent = failed ? '計算できませんでした。ページを再読み込みしてください。' : missing.length ? missing.join('、') + 'を入力すると結果が出ます。' : '赤い文字の項目を直すと結果が出ます。';
   }
-  show(Oripa.calculate(input), input);
 }
 
 function show(r, input) {
