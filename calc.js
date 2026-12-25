@@ -244,21 +244,77 @@
     };
   }
 
-  // 計算結果から一言評価を決める。tone は表示色(good / mid / bad)
-  function judge(r) {
+  // 計算結果から評価を決める。上から順に当てはめる。
+  // rank は S〜E、tone は表示色(good / mid / bad)、points は数字を使った補足
+  function judge(result) {
+    // 50% ちょうどなどの境目が、計算の極小の誤差でずれないようにする
+    const tidy = (v) => Math.round(v * 1e9) / 1e9;
+    const r = { ...result, win: tidy(result.win), returnRate: tidy(result.returnRate) };
+    const grade = (rank, tone, label, reason) => ({ rank, tone, label, reason, points: judgePoints(r) });
     const profit = Math.round(r.profit);
-    if (r.best < 0) return { tone: 'bad', label: '絶対に買わない方がいい', reason: '一番うまくいっても負けます。' };
-    if (r.best === 0) return { tone: 'bad', label: '買わない方がいい', reason: '一番うまくいってもトントンです。' };
-    if (r.worst > 0) return { tone: 'good', label: 'すぐに買い!', reason: '一番悪い結果でも勝てます。' };
-    if (r.worst === 0) return { tone: 'good', label: 'すぐに買い!', reason: '一番悪い結果でも負けません。' };
-    if (profit > 0 && r.win >= 0.5) {
-      return r.returnRate >= 1.2
-        ? { tone: 'good', label: 'すぐに買い!', reason: '平均で大きくプラス、勝てる確率も半分以上です。' }
-        : { tone: 'good', label: '買ってよし', reason: '平均でプラス、勝てる確率も半分以上です。' };
+    const { win, returnRate: rate } = r;
+    if (r.best < 0) return grade('E', 'bad', '絶対に買わない方がいい', '一番うまくいっても負けます。');
+    if (r.best === 0) return grade('E', 'bad', '買う意味なし', '一番うまくいってもトントンです。');
+    if (r.worst > 0) return grade('S', 'good', '今すぐ買い!', '一番悪い結果でも勝てます。');
+    if (r.worst === 0) return grade('S', 'good', '今すぐ買い!', '一番悪い結果でも負けません。');
+    if (profit > 0) {
+      if (win >= 0.8) {
+        return rate >= 1.2
+          ? grade('S', 'good', 'すぐに買い!', '高い確率で勝てて、平均でも大きくプラスです。')
+          : grade('A', 'good', '堅実に買い', '大きくは増えませんが、高い確率で勝てます。');
+      }
+      if (win >= 0.5) {
+        if (rate >= 1.5) return grade('A', 'good', 'かなりおすすめ', '勝てる確率は半分以上で、平均では大きくプラスです。');
+        if (rate >= 1.2) return grade('A', 'good', '買い', '勝てる確率は半分以上で、平均でもしっかりプラスです。');
+        return grade('B', 'good', '買ってよし', '勝てる確率は半分以上ですが、平均のプラスは控えめです。');
+      }
+      if (win >= 0.3) {
+        return rate >= 1.5
+          ? grade('B', 'mid', '攻めるなら買い', '負ける方が多いですが、勝ったときのもうけが大きめです。')
+          : grade('C', 'mid', '一発狙いならあり', '平均ではプラスですが、負ける方が多いです。');
+      }
+      if (win >= 0.1) return grade('C', 'mid', 'かなりの勝負', '平均はプラスでも、ほとんどの場合は負けます。');
+      return grade('D', 'bad', 'ほぼ運だめし', '平均のプラスは、めったに出ない大当たりのおかげです。');
     }
-    if (profit > 0) return { tone: 'mid', label: '一発狙いならあり', reason: '平均ではプラスですが、負ける可能性の方が高めです。' };
-    if (r.returnRate >= 0.9) return { tone: 'mid', label: '見送りが無難', reason: profit === 0 ? '平均で損も得もありません。' : '平均では少しマイナスです。' };
-    return { tone: 'bad', label: '買わない方がいい', reason: '平均でマイナスが大きめです。' };
+    if (rate >= 0.95) {
+      return win >= 0.5
+        ? grade('C', 'mid', '勝ちやすいが、うまみなし', '勝てる確率は半分以上でも、平均ではプラスになりません。')
+        : grade('C', 'mid', 'ほぼトントン、迷うなら見送り', '平均の損はわずかですが、得でもありません。');
+    }
+    if (rate >= 0.85) return grade('D', 'mid', '見送りが無難', '平均で少し損をします。');
+    if (rate >= 0.6) return grade('D', 'bad', '買わない方がいい', '平均ではっきり損をします。');
+    return grade('E', 'bad', 'やめておこう', '平均で購入額の4割以上を失います。');
+  }
+
+  // 評価の補足: [{ good, text }]
+  function judgePoints(r) {
+    const points = [];
+    const add = (good, text) => points.push({ good, text });
+    const yen = (v) => Math.abs(Math.round(v)).toLocaleString('ja-JP') + '円';
+    const signed = (v) => (Math.round(v) > 0 ? '+' : Math.round(v) < 0 ? '−' : '±') + yen(v);
+    const { win } = r;
+
+    if (r.worst > 0) add(true, '最悪でも' + yen(r.worst) + 'の得が確定');
+    else if (r.best > 0) {
+      const often = win >= 0.95 ? 'ほぼ毎回勝てる'
+        : win >= 0.1 ? '勝てるのは10回に約' + Math.round(win * 10) + '回'
+          : win >= 0.001 ? '勝てるのは約' + Math.round(1 / win).toLocaleString('ja-JP') + '回に1回'
+            : '勝てるのは1,000回に1回未満';
+      add(win >= 0.5, often);
+    }
+    if (r.profit > 0 && r.median < 0) add(false, '平均はプラスでも、真ん中の結果(中央値)は' + signed(r.median));
+    if (r.worst < 0) {
+      const lost = Math.ceil((-r.worst / r.cost) * 100);
+      add(lost <= 30, lost <= 30 ? '最悪でも損は購入額の' + lost + '%まで' : '最悪の場合、購入額の約' + lost + '%を失う');
+    }
+    if (r.best > 0 && r.worst < 0) {
+      add(r.lucky > 0, r.lucky > 0 ? '運が良ければ(上位10%)' + signed(r.lucky) + '以上' : '運が良い方から10%に入っても、勝ちとは限らない');
+    }
+    if (Math.round(r.profit) < 0) {
+      const fair = Math.floor(r.expected / r.n);
+      if (fair > 0) add(false, '1口' + yen(fair) + '以下なら、平均で損をしない');
+    }
+    return points;
   }
 
   // 結果の計算式を、実際の数字を入れた文にして返す: [{ name, expr, answer }]

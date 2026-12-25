@@ -58,6 +58,10 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 #buyBox { margin-top: 12px; }
 .judge { border: 2px solid currentColor; border-radius: 10px; padding: 12px; margin-bottom: 14px; text-align: center; }
 .judge strong { display: block; font-size: 1.625rem; line-height: 1.3; }
+.rank { display: inline-block; border: 1px solid currentColor; border-radius: 99px; padding: 0 12px; font-size: .8125rem; margin-bottom: 4px; }
+.rank b { font-size: 1.125rem; }
+.judge ul { list-style: none; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); text-align: left; }
+.judge li { display: grid; grid-template-columns: 1.25rem 1fr; line-height: 1.5; padding: 2px 0; }
 .judge span { color: var(--ink); font-size: .875rem; }
 .good { color: var(--plus); } .mid { color: var(--mid); } .bad { color: var(--minus); }
 .verdict { font-size: 1.125rem; font-weight: 700; margin: 0; }
@@ -157,7 +161,7 @@ details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--su
     <h2>結果</h2>
     <p id="empty" style="margin:0"></p>
     <div id="out" hidden>
-      <div class="judge" id="judge"><strong id="judgeLabel"></strong><span id="judgeReason"></span></div>
+      <div class="judge" id="judge"><div class="rank">ランク <b id="judgeRank"></b></div><strong id="judgeLabel"></strong><span id="judgeReason"></span><ul id="judgePoints"></ul></div>
       <p class="verdict" id="verdict"></p>
       <div class="pair">
         <div><div class="cap">勝てる確率</div><div class="big" id="win"></div><div class="cap" id="even"></div></div>
@@ -199,7 +203,7 @@ details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--su
         <li>どの当たりが残っているかは分からないものとし、全口が均等に引かれてきたと考えます。</li>
         <li>当たり以外の口は、すべて最低保証の価格とします。</li>
         <li>ラストワンは、残り全部を買ったときに追加でもらえる賞品とします。</li>
-        <li>一言評価は目安です。「すぐに買い」は還元率120%以上で勝てる確率50%以上、または負けがない場合、「買ってよし」は平均プラスで勝てる確率50%以上、「一発狙いならあり」は平均プラスで勝てる確率50%未満、「見送りが無難」は還元率90%以上、それより低ければ「買わない方がいい」です。</li>
+        <li>評価は目安です。勝てる確率と還元率の組み合わせで、S(とても良い)からE(とても悪い)までの6段階に分けています。</li>
         <li>中央値は、結果を悪い順に並べたときの真ん中です。平均は大当たりに引き上げられるので、中央値の方が「よくある結果」に近くなります。</li>
         <li>最悪と最高は、理論上ありえる一番低い額と高い額です。売却手数料や送料は含みません。</li>
         <li>入力内容はこの端末の中だけに保存され、どこにも送信されません。</li>
@@ -208,7 +212,7 @@ details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--su
   </section>
 </main>
 <!-- v は calc.js の内容から決まる値。古いキャッシュとの食い違いを防ぐ(calc.test.js で確認) -->
-<script src="calc.js?v=5fbb0c83"></script>
+<script src="calc.js?v=d8ae2e87"></script>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -383,7 +387,16 @@ function showHist(r) {
 function show(r, input) {
   const j = Oripa.judge(r);
   $('judge').className = 'judge ' + j.tone;
+  $('judgeRank').textContent = j.rank;
   $('judgeLabel').textContent = j.label;
+  $('judgePoints').replaceChildren(...j.points.map((p) => {
+    const li = el('li');
+    const icon = el('b', p.good ? 'good' : 'bad', p.good ? '✓' : '!');
+    icon.setAttribute('aria-label', p.good ? '良い点' : '注意点');
+    icon.setAttribute('role', 'img');
+    li.append(icon, el('span', '', p.text));
+    return li;
+  }));
   $('judgeReason').textContent = j.reason;
   const p = Math.round(r.profit);
   const what = input.buyAll ? `残り${r.n.toLocaleString('ja-JP')}口を全部買うと` : `${r.n.toLocaleString('ja-JP')}口買うと`;

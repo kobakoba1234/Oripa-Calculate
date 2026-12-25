@@ -95,17 +95,41 @@ test('大きな入力でも時間内に終わる', () => {
 });
 
 test('一言評価', () => {
-  const j = (x) => judge({ best: 100, worst: -100, profit: 10, returnRate: 1.1, win: 0.6, ...x }).label;
-  assert.equal(j({ best: -1 }), '絶対に買わない方がいい');
-  assert.equal(j({ best: 0 }), '買わない方がいい');
-  assert.equal(j({ worst: 1 }), 'すぐに買い!');
-  assert.equal(j({ worst: 0 }), 'すぐに買い!');
-  assert.equal(j({ returnRate: 1.2, win: 0.5 }), 'すぐに買い!');
-  assert.equal(j({ returnRate: 1.19 }), '買ってよし');
-  assert.equal(j({ returnRate: 1.5, win: 0.49 }), '一発狙いならあり');
-  assert.equal(j({ profit: 0, returnRate: 1 }), '見送りが無難');
-  assert.equal(j({ profit: -10, returnRate: 0.9 }), '見送りが無難');
-  assert.equal(j({ profit: -10, returnRate: 0.89 }), '買わない方がいい');
+  const j = (x) => {
+    const q = judge({ best: 100, worst: -100, profit: 10, returnRate: 1.1, win: 0.6, median: 5, lucky: 50, cost: 1000, expected: 1010, n: 1, ...x });
+    return q.rank + ' ' + q.label;
+  };
+  assert.equal(j({ best: -1 }), 'E 絶対に買わない方がいい');
+  assert.equal(j({ best: 0 }), 'E 買う意味なし');
+  assert.equal(j({ worst: 1 }), 'S 今すぐ買い!');
+  assert.equal(j({ worst: 0 }), 'S 今すぐ買い!');
+  assert.equal(j({ win: 0.8, returnRate: 1.2 }), 'S すぐに買い!');
+  assert.equal(j({ win: 0.8, returnRate: 1.19 }), 'A 堅実に買い');
+  assert.equal(j({ win: 0.79, returnRate: 1.5 }), 'A かなりおすすめ');
+  assert.equal(j({ win: 0.5, returnRate: 1.2 }), 'A 買い');
+  assert.equal(j({ win: 0.5, returnRate: 1.19 }), 'B 買ってよし');
+  assert.equal(j({ win: 0.4999999999999, returnRate: 1.1999999999999 }), 'A 買い');
+  assert.equal(j({ win: 0.49, returnRate: 1.5 }), 'B 攻めるなら買い');
+  assert.equal(j({ win: 0.3, returnRate: 1.49 }), 'C 一発狙いならあり');
+  assert.equal(j({ win: 0.29, returnRate: 3 }), 'C かなりの勝負');
+  assert.equal(j({ win: 0.09, returnRate: 3 }), 'D ほぼ運だめし');
+  assert.equal(j({ profit: 0, returnRate: 1, win: 0.5 }), 'C 勝ちやすいが、うまみなし');
+  assert.equal(j({ profit: -5, returnRate: 0.95, win: 0.4 }), 'C ほぼトントン、迷うなら見送り');
+  assert.equal(j({ profit: -5, returnRate: 0.85 }), 'D 見送りが無難');
+  assert.equal(j({ profit: -5, returnRate: 0.6 }), 'D 買わない方がいい');
+  assert.equal(j({ profit: -5, returnRate: 0.59 }), 'E やめておこう');
+});
+
+test('評価の補足は結果の数字と合う', () => {
+  const text = (x) => judge(calculate({ ...base, ...x })).points.map((p) => (p.good ? '○' : '×') + p.text);
+  // 5口5000円。平均2950円、最悪−4500円、最高+400円、勝率50%
+  assert.deepEqual(text({}), ['○勝てるのは10回に約5回', '×最悪の場合、購入額の約90%を失う', '○運が良ければ(上位10%)+400円以上', '×1口590円以下なら、平均で損をしない']);
+  // 590円なら損をせず、591円だと損をする
+  assert.ok(calculate({ ...base, price: 590 }).profit >= 0);
+  assert.ok(calculate({ ...base, price: 591 }).profit < 0);
+  assert.deepEqual(text({ guarantee: 1200 }), ['○最悪でも1,000円の得が確定']);
+  assert.ok(text({ prizes: [{ price: 90000, count: 1 }], remaining: 4 }).includes('×平均はプラスでも、真ん中の結果(中央値)は−3,600円'));
+  assert.ok(text({ guarantee: 800 }).includes('○最悪でも損は購入額の20%まで'));
 });
 
 test('index.html が読み込む calc.js の版が中身と一致する', () => {
