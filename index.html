@@ -10,12 +10,12 @@
 <style>
 :root {
   --bg: #f3f5f4; --card: #fff; --ink: #18211d; --sub: #5a6761; --line: #d3dad6;
-  --accent: #17614a; --on-accent: #fff; --plus: #13704a; --minus: #b3261e; --mid: #855300;
+  --accent: #17614a; --on-accent: #fff; --plus: #13704a; --minus: #b3261e; --mid: #855300; --lose: #b3261e; --gain: #2a9468;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #121715; --card: #1c2320; --ink: #e8eeea; --sub: #a3b0a9; --line: #3a4540;
-    --accent: #7fd0b0; --on-accent: #10201a; --plus: #7bd6a8; --minus: #ff9a90; --mid: #f0bf62;
+    --accent: #7fd0b0; --on-accent: #10201a; --plus: #7bd6a8; --minus: #ff9a90; --mid: #f0bf62; --lose: #d9493f; --gain: #45b083;
   }
 }
 * { box-sizing: border-box; }
@@ -69,6 +69,19 @@ th, td { padding: 8px 0; border-top: 1px solid var(--line); text-align: right; }
 th { text-align: left; font-weight: 400; padding-right: 8px; }
 .outcomes td { font-size: 1.125rem; font-weight: 700; white-space: nowrap; }
 .plus { color: var(--plus); } .minus { color: var(--minus); }
+.strip { display: flex; gap: 2px; height: 20px; }
+.strip i { min-width: 3px; border-radius: 4px; }
+.keys { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; font-size: .875rem; margin: 4px 0 14px; }
+.keys i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+.f-lose { background: var(--lose); } .f-win { background: var(--gain); } .f-even { background: var(--sub); }
+.hist { display: grid; grid-template-columns: auto minmax(4rem, 1fr) auto; gap: 6px 8px; align-items: center; list-style: none; margin: 4px 0 0; padding: 0; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.hist li { display: contents; }
+.hist .amt, .hist .p { text-align: right; white-space: nowrap; }
+.hist .track { border-left: 1px solid var(--sub); height: 18px; }
+.hist .track i { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+.hist .mark { grid-column: 2 / -1; font-weight: 700; }
+.hist li.line { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.hist .line::before, .hist .line::after { content: ""; flex: 1; border-top: 1px dashed var(--sub); }
 .formulas { margin: 0; }
 .formulas > div { border-top: 1px solid var(--line); padding: 8px 0; }
 .formulas dt { font-size: .8125rem; color: var(--sub); }
@@ -150,11 +163,25 @@ details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--su
         <div><div class="cap">勝てる確率</div><div class="big" id="win"></div><div class="cap" id="even"></div></div>
         <div><div class="cap">還元率</div><div class="big" id="rate"></div><div class="cap">100%超で平均プラス</div></div>
       </div>
+      <div class="strip" id="strip" aria-hidden="true"></div>
+      <div class="keys" id="keys"></div>
       <table class="outcomes"><tbody>
         <tr><th scope="row">最高の場合</th><td id="best"></td></tr>
         <tr><th scope="row">平均</th><td id="profit"></td></tr>
+        <tr><th scope="row">中央値(ちょうど真ん中)</th><td id="median"></td></tr>
         <tr><th scope="row">最悪の場合</th><td id="worst"></td></tr>
       </tbody></table>
+      <details id="distBox" open>
+        <summary>分布図(収支ごとの確率)</summary>
+        <ol class="hist" id="hist"></ol>
+        <p class="note" id="distNote"></p>
+        <h2 style="margin-top:16px">運の良さ別の収支</h2>
+        <table><tbody>
+          <tr><th scope="row">運が悪い(下から10%)</th><td id="unlucky"></td></tr>
+          <tr><th scope="row">ふつう(中央値)</th><td id="normal"></td></tr>
+          <tr><th scope="row">運が良い(上から10%)</th><td id="lucky"></td></tr>
+        </tbody></table>
+      </details>
       <h2 style="margin-top:20px">内訳</h2>
       <table><tbody>
         <tr><th scope="row">購入額</th><td id="cost"></td></tr>
@@ -181,6 +208,7 @@ details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--su
         <li>当たり以外の口は、すべて最低保証の価格とします。</li>
         <li>ラストワンは、残り全部を買ったときに追加でもらえる賞品とします。</li>
         <li>一言評価は目安です。「すぐに買い」は還元率120%以上で勝てる確率50%以上、または負けがない場合、「買ってよし」は平均プラスで勝てる確率50%以上、「一発狙いならあり」は平均プラスで勝てる確率50%未満、「見送りが無難」は還元率90%以上、それより低ければ「買わない方がいい」です。</li>
+        <li>中央値は、結果を悪い順に並べたときの真ん中です。平均は大当たりに引き上げられるので、中央値の方が「よくある結果」に近くなります。</li>
         <li>最悪と最高は、理論上ありえる一番低い額と高い額です。売却手数料や送料は含みません。</li>
         <li>入力内容はこの端末の中だけに保存され、どこにも送信されません。</li>
       </ul>
@@ -188,7 +216,7 @@ details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--su
   </section>
 </main>
 <!-- v は calc.js の内容から決まる値。古いキャッシュとの食い違いを防ぐ(calc.test.js で確認) -->
-<script src="calc.js?v=3430daef"></script>
+<script src="calc.js?v=7aed3200"></script>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -291,6 +319,75 @@ function update() {
   }
 }
 
+function el(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function showStrip(r) {
+  const lose = r.worst >= 0 ? 0 : Math.max(0, 1 - r.win - r.even);
+  const parts = [['lose', '負け', lose], ['even', 'トントン', r.even], ['win', '勝ち', r.win]].filter((x) => x[2] > 0);
+  $('strip').replaceChildren(...parts.map(([k, , p]) => {
+    const i = el('i', 'f-' + k);
+    i.style.flex = p + ' 1 0';
+    return i;
+  }));
+  $('keys').replaceChildren(...parts.map(([k, name, p]) => {
+    const s = el('span');
+    s.append(el('i', 'f-' + k), name + ' ' + pct(p));
+    return s;
+  }));
+}
+
+// 1万円以上の切りのよい額は「2.5万」のように短く書く
+const short = (n) => (n >= 10000 && n % 1000 === 0 ? (n / 10000).toLocaleString('ja-JP') + '万' : n.toLocaleString('ja-JP'));
+
+function showHist(r) {
+  $('distBox').hidden = r.dist.length < 2;
+  if (r.dist.length < 2) return;
+  const { step, rows, locate } = Oripa.histogram(r.dist);
+  const max = Math.max(...rows.map((x) => x.p));
+  const label = (x) => {
+    if (!step) return signed(x.value);
+    if (x.sign === 0) return '±0円';
+    const s = x.sign > 0 ? '+' : '−';
+    const k = Math.abs(x.index);
+    const near0 = short((k - 1) * step);
+    const far = short(k * step);
+    if (x.whole || (k === 1 && (x.sign > 0 ? x.above : x.below))) return x.sign > 0 ? '勝ち全部' : '負け全部';
+    if (x.above) return s + (x.sign > 0 ? near0 + '円超' : far + '円以上');
+    if (x.below) return s + (x.sign > 0 ? far + '円以下' : near0 + '円未満');
+    return k === 1 ? s + far + '円まで' : s + near0 + '〜' + far + '円';
+  };
+  const rowOf = (v) => rows.indexOf(locate(v));
+  const mean = Math.round(r.profit);
+  const meanRow = rowOf(mean);
+  const medianRow = rowOf(r.median);
+  const items = [];
+  const meanLine = () => items.push(el('li', 'line', '平均 ' + signed(mean)));
+  let placed = meanRow >= 0;
+  rows.forEach((x, k) => {
+    if (!placed && (step ? x.index * step : x.value) > mean) { meanLine(); placed = true; }
+    const li = el('li');
+    const track = el('span', 'track');
+    const bar = el('i', x.sign > 0 ? 'f-win' : x.sign < 0 ? 'f-lose' : 'f-even');
+    bar.style.width = x.p > 0 ? `max(2px, ${(x.p / max) * 100}%)` : '0';
+    track.append(bar);
+    li.append(el('span', 'amt', label(x)), track, el('span', 'p', pct(x.p)));
+    const marks = [];
+    if (k === medianRow) marks.push('中央値 ' + signed(r.median));
+    if (k === meanRow) marks.push('平均 ' + signed(mean));
+    for (const m of marks) li.append(el('span', 'mark', '↑ ' + m));
+    items.push(li);
+  });
+  if (!placed) meanLine();
+  $('hist').replaceChildren(...items);
+  $('distNote').textContent = (step ? '近い収支をまとめて表示しています。' : '起こりうる収支をすべて表示しています。')
+    + (r.distApprox ? '組み合わせが多いため、分布図・中央値・運の良さ別の収支は概算です。' : '');
+}
+
 function show(r, input) {
   const j = Oripa.judge(r);
   $('judge').className = 'judge ' + j.tone;
@@ -303,10 +400,13 @@ function show(r, input) {
   $('win').textContent = pct(r.win);
   $('even').textContent = [r.even > 0 ? `トントン ${pct(r.even)}` : '', r.approx ? '概算(シミュレーション)' : ''].filter(Boolean).join('・');
   $('rate').textContent = (r.returnRate * 100).toFixed(1).replace(/\.0$/, '') + '%';
-  for (const k of ['best', 'profit', 'worst']) {
-    $(k).textContent = signed(r[k]);
-    $(k).className = Math.round(r[k]) > 0 ? 'plus' : Math.round(r[k]) < 0 ? 'minus' : '';
+  for (const [id, v] of [['best', r.best], ['profit', r.profit], ['median', r.median], ['worst', r.worst],
+    ['unlucky', r.unlucky], ['normal', r.median], ['lucky', r.lucky]]) {
+    $(id).textContent = signed(v);
+    $(id).className = Math.round(v) > 0 ? 'plus' : Math.round(v) < 0 ? 'minus' : '';
   }
+  showStrip(r);
+  showHist(r);
   $('cost').textContent = yen(r.cost);
   $('expected').textContent = yen(r.expected);
   $('per').textContent = yen(r.perTicket);

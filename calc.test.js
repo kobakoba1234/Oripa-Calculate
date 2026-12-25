@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { calculate, judge, explain } = require('./calc.js');
+const { calculate, judge, explain, histogram } = require('./calc.js');
 
 const base = {
   price: 1000, total: 10, remaining: 5, buyAll: true, buy: 1,
@@ -14,12 +14,12 @@ function brute(i) {
   while (v.length < i.total) v.push(i.guarantee);
   const n = i.buyAll ? i.remaining : i.buy;
   const bonus = n === i.remaining ? i.lastOne : 0;
-  const r = { all: 0, win: 0, even: 0, sum: 0, best: -Infinity, worst: Infinity };
+  const r = { list: [], all: 0, win: 0, even: 0, sum: 0, best: -Infinity, worst: Infinity };
   for (let m = 0; m < 1 << i.total; m++) {
     let c = 0, s = bonus - n * i.price;
     for (let k = 0; k < i.total; k++) if (m & (1 << k)) { c++; s += v[k]; }
     if (c !== n) continue;
-    r.all++; r.sum += s;
+    r.all++; r.sum += s; r.list.push(s);
     if (s > 0) r.win++;
     if (s === 0) r.even++;
     r.best = Math.max(r.best, s); r.worst = Math.min(r.worst, s);
@@ -66,6 +66,14 @@ test('全組み合わせの列挙と一致する', () => {
     if (b.even) evens++;
     near(r.win, b.win / b.all); near(r.even, b.even / b.all);
     near(r.profit, b.sum / b.all, 1e-6);
+    b.list.sort((x, y) => x - y);
+    const count = new Map();
+    for (const s of b.list) count.set(s, (count.get(s) || 0) + 1);
+    assert.equal(r.dist.length, count.size);
+    for (const [s, p] of r.dist) near(p, count.get(s) / b.all);
+    for (const [k, q] of [['unlucky', 0.1], ['median', 0.5], ['lucky', 0.9]]) {
+      assert.equal(r[k], b.list[Math.ceil(b.all * q - 1e-7) - 1]);
+    }
     assert.equal(r.best, b.best); assert.equal(r.worst, b.worst);
   }
   assert.ok(evens > 0);
@@ -137,6 +145,40 @@ test('計算式の文', () => {
   assert.doesNotMatch(text({ lastOne: 100, buyAll: false, buy: 2 }), /ラストワン/);
   assert.match(text({ guarantee: 2000 }), /必ず勝ち/);
   assert.match(text({ prizes: [] }), /勝ちなし/);
+});
+
+test('分布図は合計100%で、勝ち負けを混ぜない', () => {
+  const i = { price: 3000, total: 50, remaining: 6, buyAll: true, buy: 1, guarantee: 1000, lastOne: 5000,
+    prizes: [{ price: 40000, count: 3 }, { price: 50000, count: 1 }, { price: 100000, count: 1 }] };
+  const many = { ...i, total: 500, remaining: 100, prizes: [{ price: 80000, count: 2 }, { price: 7300, count: 30 }, { price: 2900, count: 90 }] };
+  const rare = { ...i, total: 1000, remaining: 5, lastOne: 0, prizes: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => ({ price: 20000 * k, count: 1 })) };
+  const jackpotLoss = { ...i, total: 1000, remaining: 3, price: 9000, lastOne: 0, guarantee: 9500,
+    prizes: [{ price: 100, count: 1 }, ...[1, 2, 3, 4, 5, 6, 7].map((k) => ({ price: 9500 + 700 * k, count: 60 }))] };
+  for (const c of [i, many, rare, jackpotLoss, { ...many, price: 2000 }, { ...i, guarantee: 9000 }]) {
+    for (const o of [{}, { budget: 0 }]) {
+      const r = calculate(c, o);
+      const { step, rows, locate } = histogram(r.dist);
+      // 行は収支の低い順に並び、各行の確率はそこに入る結果の合計になる
+      const order = r.dist.map(([v]) => rows.indexOf(locate(v)));
+      assert.ok(order.every((k, j) => k >= 0 && (j === 0 || k >= order[j - 1])));
+      rows.forEach((x, k) => near(x.p, r.dist.reduce((a, [, p], j) => a + (order[j] === k ? p : 0), 0), 1e-9));
+      if (step) for (const [v] of r.dist) {
+        const x = locate(v);
+        assert.equal(x.sign, Math.sign(v));
+        if (x.whole || !x.sign) continue;
+        const [from, to] = x.sign > 0 ? [(x.index - 1) * step, x.index * step] : [x.index * step, (x.index + 1) * step];
+        assert.ok((v >= from || x.below) && (v <= to || x.above));
+      }
+      assert.ok(rows.length <= 11);
+      const sum = (s) => rows.filter((x) => s === undefined || x.sign === s).reduce((a, x) => a + x.p, 0);
+      near(sum(), 1, 1e-6);
+      near(sum(1), r.win, 1e-6);
+      near(sum(0), r.even, 1e-6);
+    }
+  }
+  const r = calculate(i);
+  assert.equal(r.median, -7000);
+  assert.equal(r.lucky, 92000);
 });
 
 test('入力エラー', () => {

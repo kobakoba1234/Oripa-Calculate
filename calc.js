@@ -4,6 +4,7 @@
 
   const MAX_TICKETS = 100000;
   const EXACT_BUDGET = 3000000; // 厳密計算で許す手数。超えたらシミュレーションに切り替える
+  const DIST_BUDGET = 1000000; // 分布全体の厳密計算で許す手数
 
   const logFact = [0, 0];
   function lf(n) {
@@ -40,11 +41,10 @@
     return sum;
   }
 
-  // 獲得額が need を超える確率(win)と、ちょうど need の確率(even)。手数が多すぎれば null
-  function exactOdds(groups, total, n, need, budget) {
+  // 全口が最低の価値だった場合からの上乗せ額ごとの確率(sums)。target を超えた分は win にまとめる。
+  // target が Infinity なら全結果の分布になる。手数が多すぎれば null
+  function exactSums(groups, total, n, target, budget) {
     const base = groups[groups.length - 1].value;
-    const target = need - n * base; // 最低の価値からの上乗せ分だけで考える
-    if (target < 0) return { win: 1, even: 0 };
     let win = 0;
     let steps = 0;
     let pop = total;
@@ -73,15 +73,14 @@
       states = next;
       pop -= g.count;
     }
-    let even = 0;
-    for (const sums of states.values()) even += sums.get(target) || 0;
-    return { win, even };
+    const merged = new Map();
+    for (const sums of states.values()) for (const [s, q] of sums) merged.set(s, (merged.get(s) || 0) + q);
+    return { win, sums: merged };
   }
 
-  function simulateOdds(groups, total, n, need) {
+  function simulateSums(groups, total, n) {
     const upper = groups.slice(0, -1);
     const base = groups[groups.length - 1].value;
-    const target = need - n * base;
     const perTrial = upper.reduce((a, g) => a + g.count, 0) || 1;
     const trials = Math.max(2000, Math.min(100000, Math.floor(2e7 / perTrial)));
     let seed = 123456789; // 固定値: 同じ入力なら毎回同じ結果になる
@@ -91,8 +90,7 @@
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
-    let win = 0;
-    let even = 0;
+    const sums = new Map();
     for (let t = 0; t < trials; t++) {
       let pop = total;
       let left = n;
@@ -107,10 +105,62 @@
           pop--;
         }
       }
-      if (sum > target) win++;
-      else if (sum === target) even++;
+      sums.set(sum, (sums.get(sum) || 0) + 1 / trials);
     }
-    return { win: win / trials, even: even / trials };
+    return sums;
+  }
+
+  // 収支の分布 [[収支, 確率], ...](収支の低い順)から、割合 q の位置にある収支を返す
+  function quantile(dist, q) {
+    let sum = 0;
+    for (const [v, p] of dist) {
+      sum += p;
+      if (sum >= q - 1e-9) return v;
+    }
+    return dist[dist.length - 1][0];
+  }
+
+  // 分布図の行を作る。結果が少なければ金額ごと、多ければ切りのよい幅でまとめる。
+  // 0円をまたぐ行は作らず、勝ち・トントン・負けを混ぜない
+  function histogram(dist) {
+    if (dist.length <= 8) {
+      const rows = dist.map(([v, p]) => ({ sign: Math.sign(v), value: v, p }));
+      return { step: 0, rows, locate: (v) => rows.find((r) => r.value === v) };
+    }
+    const low = quantile(dist, 0.005);
+    const high = quantile(dist, 0.995);
+    const index = (v, step) => Math.sign(v) * Math.ceil(Math.abs(v) / step);
+    let step = 1;
+    for (let k = 0; ; k++) {
+      step = [1, 2, 5][k % 3] * 10 ** Math.floor(k / 3);
+      if (index(high, step) - index(low, step) <= 8) break;
+    }
+    const lo = index(low, step);
+    const hi = index(high, step);
+    const core = [];
+    for (let i = lo; i <= hi; i++) core.push({ sign: Math.sign(i), index: i, p: 0 });
+    // まれな勝ち負けが範囲の外にあるときは、専用の行(whole)を足す
+    const has = (sign) => dist.some(([v]) => Math.sign(v) === sign);
+    const extra = (signs) => signs.filter(has).map((sign) => ({ sign, index: sign, p: 0, whole: sign !== 0 }));
+    const rows = [
+      ...extra([-1, 0].filter((x) => x < Math.sign(lo))), ...core,
+      ...extra([0, 1].filter((x) => x > Math.sign(hi))),
+    ];
+    // その収支が入る行。範囲の外は、勝ち負けが同じ端の行にまとめる
+    const locate = (v) => {
+      const i = index(v, step);
+      if (i >= lo && i <= hi) return core[i - lo];
+      const edge = i < lo ? core[0] : core[core.length - 1];
+      return edge.sign === Math.sign(i) ? edge : rows.find((r) => r.sign === Math.sign(i));
+    };
+    for (const [v, p] of dist) {
+      const row = locate(v);
+      const i = index(v, step);
+      row.p += p;
+      if (!row.whole && i < row.index) row.below = true; // これより低い収支も含む
+      if (!row.whole && i > row.index) row.above = true; // これより高い収支も含む
+    }
+    return { step, rows: rows.filter((r) => r.sign !== 0 || r.p > 0), locate };
   }
 
   // 入力の矛盾を { 項目名: メッセージ } で返す。当たりの行は price0, count0 のような名前
@@ -156,21 +206,36 @@
     const best = sumFirst(groups, n) + bonus - cost;
     const worst = sumFirst([...groups].reverse(), n) + bonus - cost;
 
+    const budget = options && options.budget !== undefined ? options.budget : EXACT_BUDGET;
+    const floor = n * groups[groups.length - 1].value;
+    const target = cost - bonus - floor; // 上乗せ額がこれを超えれば勝ち
+    const full = exactSums(groups, total, n, Infinity, Math.min(budget, DIST_BUDGET));
+    const sums = full ? full.sums : simulateSums(groups, total, n);
+    const dist = [...sums].map(([s, p]) => [s - target, p]).sort((a, b) => a[0] - b[0]);
+    const fromDist = () => {
+      let win = 0;
+      for (const [v, p] of dist) if (v > 0) win += p;
+      return { win, even: sums.get(target) || 0 };
+    };
+
     let odds;
     let approx = false;
     if (worst > 0) odds = { win: 1, even: 0 };
     else if (best < 0) odds = { win: 0, even: 0 };
     else if (worst === 0 && best === 0) odds = { win: 0, even: 1 };
+    else if (full) odds = fromDist();
     else {
-      const budget = options && options.budget !== undefined ? options.budget : EXACT_BUDGET;
-      odds = exactOdds(groups, total, n, cost - bonus, budget);
-      if (!odds) {
-        approx = true;
-        odds = simulateOdds(groups, total, n, cost - bonus);
-      }
+      const capped = exactSums(groups, total, n, target, budget);
+      approx = !capped;
+      odds = capped ? { win: capped.win, even: capped.sums.get(target) || 0 } : fromDist();
     }
     return {
       n, cost, bonus, expected, best, worst, approx,
+      dist,
+      distApprox: !full,
+      unlucky: quantile(dist, 0.1),
+      median: quantile(dist, 0.5),
+      lucky: quantile(dist, 0.9),
       profit: expected - cost,
       perTicket: expected / n,
       returnRate: expected / cost,
@@ -248,7 +313,7 @@
     return rows;
   }
 
-  const api = { calculate, validate, judge, explain };
+  const api = { calculate, validate, judge, explain, histogram };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Oripa = api;
 })(this);
