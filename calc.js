@@ -241,8 +241,6 @@
       returnRate: expected / cost,
       win: Math.min(1, odds.win),
       even: Math.min(1, odds.even),
-      // 残り口の中に、その当たりが1本以上ある確率
-      remainOdds: prizes.map((p) => (p.count ? 1 - hyper(total, p.count, remaining, 0) : 0)),
     };
   }
 
@@ -269,7 +267,7 @@
     const yen = (v) => (Number.isInteger(v) ? '' : '約') + num(Math.round(v)) + '円';
     const signed = (v) => (Math.round(v) > 0 ? '+' : '') + num(Math.round(v)).replace('-', '−') + '円';
     const percent = (p) => (p > 0 && p < 0.001 ? '0.1%未満' : p < 1 && p > 0.999 ? '99.9%超' : (p * 100).toFixed(1).replace(/\.0$/, '') + '%');
-    const { total, remaining, prizes, guarantee } = input;
+    const { total, prizes, guarantee } = input;
     const groups = makeGroups(total, prizes, guarantee);
     // 先頭から n 口分を「価格 × 口数」の足し算で書く
     const terms = (list, n) => {
@@ -302,14 +300,6 @@
         : num(total) + '口から' + num(r.n) + '口を選ぶ全組み合わせのうち、' + got + 'が購入額 ' + yen(r.cost) + ' を超える組み合わせの割合';
     }
     rows.push({ name: '勝てる確率', expr: how, answer: percent(r.win) });
-    prizes.forEach((p, i) => {
-      if (!p.count) return;
-      rows.push({
-        name: num(p.price) + '円の当たりが残っている確率',
-        expr: '1 − C(' + num(total - p.count) + ', ' + num(remaining) + ') ÷ C(' + num(total) + ', ' + num(remaining) + ')',
-        answer: percent(r.remainOdds[i]),
-      });
-    });
     return rows;
   }
 

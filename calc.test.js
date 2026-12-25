@@ -34,7 +34,6 @@ test('手計算できる例', () => {
   assert.equal(r.best, 400);
   assert.equal(r.worst, -4500);
   near(r.win, 0.5);
-  near(r.remainOdds[0], 0.5);
 });
 
 test('ラストワンは全買いなら加算、途中までなら加算しない', () => {
@@ -138,7 +137,6 @@ test('計算式を計算し直すと結果と一致する', () => {
 
 test('計算式の文', () => {
   const text = (x, o) => { const i = { ...base, ...x }; return explain(i, calculate(i, o)).map((q) => q.expr).join('\n'); };
-  assert.match(text({}), /1 − C\(9, 5\) ÷ C\(10, 5\)/);
   assert.match(text({}), /全組み合わせのうち、合計額/);
   assert.match(text({}, { budget: 0 }), /概算/);
   assert.match(text({ lastOne: 100 }), /ラストワンを含む合計額/);

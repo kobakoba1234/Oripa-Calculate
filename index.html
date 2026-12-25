@@ -187,19 +187,11 @@ details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--su
         <tr><th scope="row">購入額</th><td id="cost"></td></tr>
         <tr><th scope="row">期待値(もらえる額の平均)</th><td id="expected"></td></tr>
         <tr><th scope="row">1口あたりの期待値</th><td id="per"></td></tr>
-        <tr><th scope="row">勝ちに必要な額</th><td id="need"></td></tr>
-        <tr><th scope="row">残っている口の割合</th><td id="share"></td></tr>
       </tbody></table>
-      <div id="oddsBox">
-        <h2 style="margin-top:20px">当たりがまだ残っている確率</h2>
-        <table><tbody id="odds"></tbody></table>
-        <p class="note">2本以上ある当たりは、1本以上残っている確率です。</p>
-      </div>
     </div>
     <details id="formulaBox" hidden>
       <summary>計算式</summary>
       <dl class="formulas" id="formulas"></dl>
-      <p class="note" id="combNote">C(a, b) は、a口からb口を選ぶ組み合わせの数です。</p>
     </details>
     <details>
       <summary>計算の前提</summary>
@@ -216,7 +208,7 @@ details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--su
   </section>
 </main>
 <!-- v は calc.js の内容から決まる値。古いキャッシュとの食い違いを防ぐ(calc.test.js で確認) -->
-<script src="calc.js?v=7aed3200"></script>
+<script src="calc.js?v=16533a3a"></script>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -410,9 +402,6 @@ function show(r, input) {
   $('cost').textContent = yen(r.cost);
   $('expected').textContent = yen(r.expected);
   $('per').textContent = yen(r.perTicket);
-  $('need').textContent = yen(r.cost) + 'を超える額';
-  $('share').textContent = pct(input.remaining / input.total);
-  $('combNote').hidden = !input.prizes.some((z) => z.count);
   $('formulas').replaceChildren(...Oripa.explain(input, r).map((f) => {
     const div = document.createElement('div');
     const dt = document.createElement('dt');
@@ -423,17 +412,6 @@ function show(r, input) {
     dd.append(f.expr + ' ', b);
     div.append(dt, dd);
     return div;
-  }));
-  $('oddsBox').hidden = !input.prizes.length;
-  $('odds').replaceChildren(...input.prizes.map((z, i) => {
-    const tr = document.createElement('tr');
-    const th = document.createElement('th');
-    const td = document.createElement('td');
-    th.scope = 'row';
-    th.textContent = `${yen(z.price)} × ${z.count}本`;
-    td.textContent = pct(r.remainOdds[i]);
-    tr.append(th, td);
-    return tr;
   }));
 }
 
