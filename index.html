@@ -69,6 +69,11 @@ th, td { padding: 8px 0; border-top: 1px solid var(--line); text-align: right; }
 th { text-align: left; font-weight: 400; padding-right: 8px; }
 .outcomes td { font-size: 1.125rem; font-weight: 700; white-space: nowrap; }
 .plus { color: var(--plus); } .minus { color: var(--minus); }
+.formulas { margin: 0; }
+.formulas > div { border-top: 1px solid var(--line); padding: 8px 0; }
+.formulas dt { font-size: .8125rem; color: var(--sub); }
+.formulas dd { margin: 0; font-size: .9375rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.formulas b { white-space: nowrap; }
 details { margin-top: 12px; } summary { cursor: pointer; padding: 8px 0; }
 details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--sub); }
 </style>
@@ -163,6 +168,11 @@ details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--su
         <p class="note">2本以上ある当たりは、1本以上残っている確率です。</p>
       </div>
     </div>
+    <div id="formulaBox" hidden>
+      <h2 style="margin-top:20px">計算式</h2>
+      <dl class="formulas" id="formulas"></dl>
+      <p class="note" id="combNote">C(a, b) は、a口からb口を選ぶ組み合わせの数です。</p>
+    </div>
     <details>
       <summary>計算の前提</summary>
       <ul>
@@ -177,7 +187,7 @@ details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--su
   </section>
 </main>
 <!-- v は calc.js の内容から決まる値。古いキャッシュとの食い違いを防ぐ(calc.test.js で確認) -->
-<script src="calc.js?v=ddd6ce86"></script>
+<script src="calc.js?v=3430daef"></script>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -273,6 +283,7 @@ function update() {
     try { show(Oripa.calculate(input), input); } catch (e) { console.error(e); ready = false; failed = true; }
   }
   $('out').hidden = !ready;
+  $('formulaBox').hidden = !ready;
   $('empty').hidden = ready;
   if (!ready) {
     $('empty').textContent = failed ? '計算できませんでした。ページを再読み込みしてください。' : missing.length ? missing.join('、') + 'を入力すると結果が出ます。' : '赤い文字の項目を直すと結果が出ます。';
@@ -300,6 +311,18 @@ function show(r, input) {
   $('per').textContent = yen(r.perTicket);
   $('need').textContent = yen(r.cost) + 'を超える額';
   $('share').textContent = pct(input.remaining / input.total);
+  $('combNote').hidden = !input.prizes.some((z) => z.count);
+  $('formulas').replaceChildren(...Oripa.explain(input, r).map((f) => {
+    const div = document.createElement('div');
+    const dt = document.createElement('dt');
+    const dd = document.createElement('dd');
+    const b = document.createElement('b');
+    dt.textContent = f.name;
+    b.textContent = '= ' + f.answer;
+    dd.append(f.expr + ' ', b);
+    div.append(dt, dd);
+    return div;
+  }));
   $('oddsBox').hidden = !input.prizes.length;
   $('odds').replaceChildren(...input.prizes.map((z, i) => {
     const tr = document.createElement('tr');

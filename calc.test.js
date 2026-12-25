@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { calculate, judge } = require('./calc.js');
+const { calculate, judge, explain } = require('./calc.js');
 
 const base = {
   price: 1000, total: 10, remaining: 5, buyAll: true, buy: 1,
@@ -105,6 +105,38 @@ test('index.html が読み込む calc.js の版が中身と一致する', () => 
   const read = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, f), 'utf8').replace(/\r\n/g, '\n');
   const v = require('node:crypto').createHash('sha256').update(read('calc.js')).digest('hex').slice(0, 8);
   assert.ok(read('index.html').includes(`src="calc.js?v=${v}"`), `index.html の calc.js?v= を ${v} に更新してください`);
+});
+
+// 式の文字列から単位や見出しを除き、そのまま計算する
+const evalExpr = (s) => Function('return ' + s.replace(/ラストワン|購入額|期待値|円|口|,|約/g, '')
+  .replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-'))();
+const parse = (s) => Number(s.replace(/[約円,+%]/g, '').replace('−', '-'));
+
+test('計算式を計算し直すと結果と一致する', () => {
+  const cases = [base, { ...base, lastOne: 3000 }, { ...base, lastOne: 3000, buyAll: false, buy: 3 },
+    { ...base, total: 7, prizes: [{ price: 50, count: 2 }, { price: 9000, count: 1 }] },
+    { ...base, remaining: 10, prizes: [{ price: 700, count: 10 }] }];
+  for (const i of cases) {
+    const r = calculate(i);
+    const rows = explain(i, r);
+    const want = [r.cost, null, r.expected, r.profit, r.returnRate * 100, r.best, r.worst];
+    want.forEach((w, k) => {
+      const v = evalExpr(rows[k].expr);
+      if (w !== null) near(v, w, 0.51);
+      near(parse(rows[k].answer), v, 0.51);
+    });
+  }
+});
+
+test('計算式の文', () => {
+  const text = (x, o) => { const i = { ...base, ...x }; return explain(i, calculate(i, o)).map((q) => q.expr).join('\n'); };
+  assert.match(text({}), /1 − C\(9, 5\) ÷ C\(10, 5\)/);
+  assert.match(text({}), /全組み合わせのうち、合計額/);
+  assert.match(text({}, { budget: 0 }), /概算/);
+  assert.match(text({ lastOne: 100 }), /ラストワンを含む合計額/);
+  assert.doesNotMatch(text({ lastOne: 100, buyAll: false, buy: 2 }), /ラストワン/);
+  assert.match(text({ guarantee: 2000 }), /必ず勝ち/);
+  assert.match(text({ prizes: [] }), /勝ちなし/);
 });
 
 test('入力エラー', () => {

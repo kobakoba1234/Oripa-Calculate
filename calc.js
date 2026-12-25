@@ -198,7 +198,57 @@
     return { tone: 'bad', label: '買わない方がいい', reason: '平均でマイナスが大きめです。' };
   }
 
-  const api = { calculate, validate, judge };
+  // 結果の計算式を、実際の数字を入れた文にして返す: [{ name, expr, answer }]
+  function explain(input, r) {
+    const num = (v) => v.toLocaleString('ja-JP');
+    const yen = (v) => (Number.isInteger(v) ? '' : '約') + num(Math.round(v)) + '円';
+    const signed = (v) => (Math.round(v) > 0 ? '+' : '') + num(Math.round(v)).replace('-', '−') + '円';
+    const percent = (p) => (p > 0 && p < 0.001 ? '0.1%未満' : p < 1 && p > 0.999 ? '99.9%超' : (p * 100).toFixed(1).replace(/\.0$/, '') + '%');
+    const { total, remaining, prizes, guarantee } = input;
+    const groups = makeGroups(total, prizes, guarantee);
+    // 先頭から n 口分を「価格 × 口数」の足し算で書く
+    const terms = (list, n) => {
+      const out = [];
+      for (const g of list) {
+        const take = Math.min(n, g.count);
+        if (take > 0) out.push(num(g.value) + '円 × ' + num(take) + '口');
+        n -= take;
+      }
+      return out.join(' + ');
+    };
+    const last = r.bonus > 0 ? ' + ラストワン ' + num(r.bonus) + '円' : '';
+    const sum = sumFirst(groups, total);
+    const rows = [
+      { name: '購入額', expr: num(input.price) + '円 × ' + num(r.n) + '口', answer: yen(r.cost) },
+      { name: '全' + num(total) + '口の合計額', expr: terms(groups, total), answer: yen(sum) },
+      { name: '期待値', expr: num(sum) + '円 ÷ ' + num(total) + '口 × ' + num(r.n) + '口' + last, answer: yen(r.expected) },
+      { name: '平均の収支', expr: '期待値 ' + yen(r.expected) + ' − 購入額 ' + yen(r.cost), answer: signed(r.profit) },
+      { name: '還元率', expr: '期待値 ' + yen(r.expected) + ' ÷ 購入額 ' + yen(r.cost) + ' × 100', answer: (r.returnRate * 100).toFixed(1).replace(/\.0$/, '') + '%' },
+      { name: '最高の場合(高い順に' + num(r.n) + '口)', expr: terms(groups, r.n) + last + ' − 購入額 ' + yen(r.cost), answer: signed(r.best) },
+      { name: '最悪の場合(安い順に' + num(r.n) + '口)', expr: terms([...groups].reverse(), r.n) + last + ' − 購入額 ' + yen(r.cost), answer: signed(r.worst) },
+    ];
+    let how;
+    if (r.worst > 0) how = '最悪の場合でもプラスなので、必ず勝ち';
+    else if (r.best <= 0) how = '最高の場合でもプラスにならないので、勝ちなし';
+    else {
+      const got = r.bonus > 0 ? 'ラストワンを含む合計額' : '合計額';
+      how = r.approx
+        ? num(total) + '口から' + num(r.n) + '口を選ぶ抽選をくり返し試し、' + got + 'が購入額 ' + yen(r.cost) + ' を超えた回数の割合(概算)'
+        : num(total) + '口から' + num(r.n) + '口を選ぶ全組み合わせのうち、' + got + 'が購入額 ' + yen(r.cost) + ' を超える組み合わせの割合';
+    }
+    rows.push({ name: '勝てる確率', expr: how, answer: percent(r.win) });
+    prizes.forEach((p, i) => {
+      if (!p.count) return;
+      rows.push({
+        name: num(p.price) + '円の当たりが残っている確率',
+        expr: '1 − C(' + num(total - p.count) + ', ' + num(remaining) + ') ÷ C(' + num(total) + ', ' + num(remaining) + ')',
+        answer: percent(r.remainOdds[i]),
+      });
+    });
+    return rows;
+  }
+
+  const api = { calculate, validate, judge, explain };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Oripa = api;
 })(this);
