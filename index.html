@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<title>オリパ期待値計算</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #f3f5f4; --card: #fff; --ink: #18211d; --sub: #5a6761; --line: #d3dad6;
+  --accent: #17614a; --on-accent: #fff; --plus: #13704a; --minus: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121715; --card: #1c2320; --ink: #e8eeea; --sub: #a3b0a9; --line: #3a4540;
+    --accent: #7fd0b0; --on-accent: #10201a; --plus: #7bd6a8; --minus: #ff9a90;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+h1 { font-size: 1.25rem; margin: 0; }
+h2 { font-size: 1rem; margin: 0 0 12px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+.stack { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+@media (min-width: 800px) {
+  main { grid-template-columns: 1fr 1fr; }
+  header { grid-column: 1 / -1; }
+  #results { position: sticky; top: 16px; align-self: start; }
+}
+label { display: block; font-size: .875rem; }
+.box { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+input[type=text] { width: 100%; min-width: 0; height: 44px; padding: 0 10px; font: inherit; text-align: right; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+input[aria-invalid=true] { border-color: var(--minus); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.unit { color: var(--sub); flex: none; }
+.err { color: var(--minus); font-size: .8125rem; margin: 4px 0 0; }
+.err:empty { display: none; }
+.note { color: var(--sub); font-size: .8125rem; margin: 8px 0 0; }
+.prize { margin-bottom: 10px; }
+.prize-line { display: grid; grid-template-columns: 1fr 6.5rem 44px; gap: 8px; align-items: center; }
+.prize .box { margin: 0; }
+button { font: inherit; cursor: pointer; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink); padding: 0 14px; }
+.del { padding: 0; font-size: 1.25rem; color: var(--sub); }
+#add { width: 100%; color: var(--accent); border-color: var(--accent); }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.seg span { display: grid; place-items: center; text-align: center; min-height: 48px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; }
+.seg input:checked + span { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }
+.seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+#buyBox { margin-top: 12px; }
+.verdict { font-size: 1.25rem; font-weight: 700; margin: 0; }
+.big { font-size: 2.5rem; line-height: 1.2; font-weight: 700; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+.cap { font-size: .8125rem; color: var(--sub); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 0; border-top: 1px solid var(--line); text-align: right; }
+th { text-align: left; font-weight: 400; padding-right: 8px; }
+.outcomes td { font-size: 1.125rem; font-weight: 700; white-space: nowrap; }
+.plus { color: var(--plus); } .minus { color: var(--minus); }
+details { margin-top: 12px; } summary { cursor: pointer; padding: 8px 0; }
+details ul { margin: 0; padding-left: 1.2em; font-size: .875rem; color: var(--sub); }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>オリパ期待値計算</h1><button type="button" id="reset">リセット</button></header>
+
+  <form class="stack" id="form" autocomplete="off">
+    <section>
+      <h2>オリパの情報</h2>
+      <label for="price">1口の価格</label>
+      <div class="box"><input type="text" inputmode="numeric" id="price" placeholder="1000" aria-describedby="price-err"><span class="unit">円</span></div>
+      <p class="err" id="price-err"></p>
+      <div class="two" style="margin-top:12px">
+        <div>
+          <label for="remaining">残り口数</label>
+          <div class="box"><input type="text" inputmode="numeric" id="remaining" placeholder="30" aria-describedby="remaining-err"><span class="unit">口</span></div>
+          <p class="err" id="remaining-err"></p>
+        </div>
+        <div>
+          <label for="total">総口数</label>
+          <div class="box"><input type="text" inputmode="numeric" id="total" placeholder="100" aria-describedby="total-err"><span class="unit">口</span></div>
+          <p class="err" id="total-err"></p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>当たり(最初に入っていた本数)</h2>
+      <div id="prizes"></div>
+      <p class="err" id="prizes-err"></p>
+      <button type="button" id="add">+ 当たりを追加</button>
+      <p class="note">もう出たと分かっている当たりは、その本数を「当たり」と「総口数」の両方から引いてください。</p>
+      <div class="two" style="margin-top:16px">
+        <div>
+          <label for="guarantee">最低保証の価格</label>
+          <div class="box"><input type="text" inputmode="numeric" id="guarantee" placeholder="100" aria-describedby="guarantee-err"><span class="unit">円</span></div>
+          <p class="err" id="guarantee-err"></p>
+        </div>
+        <div>
+          <label for="lastOne">ラストワンの価格</label>
+          <div class="box"><input type="text" inputmode="numeric" id="lastOne" placeholder="なければ空欄" aria-describedby="lastOne-err"><span class="unit">円</span></div>
+          <p class="err" id="lastOne-err"></p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <fieldset>
+        <legend style="padding:0"><h2>買い方</h2></legend>
+        <div class="seg">
+          <label><input type="radio" name="mode" value="all" checked><span>残り全部</span></label>
+          <label><input type="radio" name="mode" value="some"><span>口数を指定</span></label>
+        </div>
+      </fieldset>
+      <div id="buyBox" hidden>
+        <label for="buy">買う口数</label>
+        <div class="box"><input type="text" inputmode="numeric" id="buy" placeholder="10" aria-describedby="buy-err"><span class="unit">口</span></div>
+        <p class="err" id="buy-err"></p>
+      </div>
+      <p class="note" id="lastNote"></p>
+    </section>
+  </form>
+
+  <section id="results" aria-label="計算結果">
+    <h2>結果</h2>
+    <p id="empty" style="margin:0"></p>
+    <div id="out" hidden>
+      <p class="verdict" id="verdict"></p>
+      <div class="pair">
+        <div><div class="cap">勝てる確率</div><div class="big" id="win"></div><div class="cap" id="even"></div></div>
+        <div><div class="cap">還元率</div><div class="big" id="rate"></div><div class="cap">100%超で平均プラス</div></div>
+      </div>
+      <table class="outcomes"><tbody>
+        <tr><th scope="row">最高の場合</th><td id="best"></td></tr>
+        <tr><th scope="row">平均</th><td id="profit"></td></tr>
+        <tr><th scope="row">最悪の場合</th><td id="worst"></td></tr>
+      </tbody></table>
+      <h2 style="margin-top:20px">内訳</h2>
+      <table><tbody>
+        <tr><th scope="row">購入額</th><td id="cost"></td></tr>
+        <tr><th scope="row">期待値(もらえる額の平均)</th><td id="expected"></td></tr>
+        <tr><th scope="row">1口あたりの期待値</th><td id="per"></td></tr>
+        <tr><th scope="row">勝ちに必要な額</th><td id="need"></td></tr>
+        <tr><th scope="row">残っている口の割合</th><td id="share"></td></tr>
+      </tbody></table>
+      <div id="oddsBox">
+        <h2 style="margin-top:20px">当たりがまだ残っている確率</h2>
+        <table><tbody id="odds"></tbody></table>
+        <p class="note">2本以上ある当たりは、1本以上残っている確率です。</p>
+      </div>
+    </div>
+    <details>
+      <summary>計算の前提</summary>
+      <ul>
+        <li>どの当たりが残っているかは分からないものとし、全口が均等に引かれてきたと考えます。</li>
+        <li>当たり以外の口は、すべて最低保証の価格とします。</li>
+        <li>ラストワンは、残り全部を買ったときに追加でもらえる賞品とします。</li>
+        <li>最悪と最高は、理論上ありえる一番低い額と高い額です。売却手数料や送料は含みません。</li>
+        <li>入力内容はこの端末の中だけに保存され、どこにも送信されません。</li>
+      </ul>
+    </details>
+  </section>
+</main>
+<script src="calc.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const KEY = 'oripa-calc-v1';
+const FIELDS = ['price', 'remaining', 'total', 'guarantee', 'lastOne', 'buy'];
+const NAMES = { price: '1口の価格', remaining: '残り口数', total: '総口数', guarantee: '最低保証の価格', buy: '買う口数' };
+let rowId = 0;
+
+// 全角数字、カンマ、「円」などの混じった入力も受け付ける。空欄は null、読めなければ NaN
+function num(text) {
+  const s = text.normalize('NFKC').replace(/[,、\s円口本¥]/g, '');
+  if (s === '') return null;
+  return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : NaN;
+}
+const yen = (n) => Math.round(n).toLocaleString('ja-JP') + '円';
+function signed(n) {
+  const r = Math.round(n);
+  return r === 0 ? '±0円' : (r > 0 ? '+' : '−') + Math.abs(r).toLocaleString('ja-JP') + '円';
+}
+function pct(p) {
+  if (p > 0 && p < 0.001) return '0.1%未満';
+  if (p < 1 && p > 0.999) return '99.9%超';
+  return (p * 100).toFixed(1).replace(/\.0$/, '') + '%';
+}
+
+function addRow(price = '', count = '1') {
+  const id = ++rowId;
+  const row = document.createElement('div');
+  row.className = 'prize';
+  row.innerHTML = `<div class="prize-line">
+    <div class="box"><input type="text" inputmode="numeric" class="p" placeholder="50000" aria-label="当たりの価格" aria-describedby="row${id}"><span class="unit">円</span></div>
+    <div class="box"><input type="text" inputmode="numeric" class="c" aria-label="当たりの本数" aria-describedby="row${id}"><span class="unit">本</span></div>
+    <button type="button" class="del" aria-label="この当たりを削除">×</button></div><p class="err" id="row${id}"></p>`;
+  row.querySelector('.p').value = price;
+  row.querySelector('.c').value = count;
+  $('prizes').append(row);
+  return row;
+}
+const rows = () => [...document.querySelectorAll('.prize')];
+const mode = () => document.querySelector('[name=mode]:checked').value;
+
+function save() {
+  const data = { mode: mode(), prizes: rows().map((r) => [r.querySelector('.p').value, r.querySelector('.c').value]) };
+  for (const f of FIELDS) data[f] = $(f).value;
+  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* 保存できなくても計算は使える */ }
+}
+function restore() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(KEY)); } catch { /* 壊れていたら初期状態にする */ }
+  if (!d || !Array.isArray(d.prizes)) { addRow(); return; }
+  for (const f of FIELDS) $(f).value = d[f] || '';
+  for (const p of d.prizes) if (Array.isArray(p)) addRow(p[0], p[1]);
+  document.querySelector(`[name=mode][value=${d.mode === 'some' ? 'some' : 'all'}]`).checked = true;
+}
+
+function setError(input, box, message) {
+  input.setAttribute('aria-invalid', String(Boolean(message)));
+  if (box) box.textContent = message || '';
+}
+
+function update() {
+  const all = mode() === 'all';
+  $('buyBox').hidden = all;
+  $('lastNote').textContent = all ? 'ラストワンも含めて計算します。' : '残り全部を買う口数でなければ、ラストワンは含めません。';
+
+  const v = {};
+  const missing = [];
+  for (const f of FIELDS) {
+    v[f] = num($(f).value);
+    if (v[f] === null && NAMES[f] && !(f === 'buy' && all)) missing.push(NAMES[f]);
+  }
+  // 価格が空欄の当たりは無視する
+  const used = rows().map((el) => ({ el, price: num(el.querySelector('.p').value), count: num(el.querySelector('.c').value) }))
+    .filter((r) => r.price !== null);
+  if (used.some((r) => r.count === null)) missing.push('当たりの本数');
+
+  const input = { ...v, lastOne: v.lastOne === null ? 0 : v.lastOne, buyAll: all, prizes: used.map(({ price, count }) => ({ price, count })) };
+  const errors = Oripa.validate(input);
+  for (const f of FIELDS) setError($(f), $(f + '-err'), v[f] === null ? '' : errors[f]);
+  for (const el of rows()) {
+    const i = used.findIndex((r) => r.el === el);
+    const pe = i < 0 ? '' : errors['price' + i];
+    const ce = i < 0 || used[i].count === null ? '' : errors['count' + i];
+    setError(el.querySelector('.p'), null, pe);
+    setError(el.querySelector('.c'), null, ce);
+    el.querySelector('.err').textContent = pe ? '価格: ' + pe : ce ? '本数: ' + ce : '';
+  }
+  $('prizes-err').textContent = v.total === null ? '' : errors.prizes || '';
+
+  const ready = !missing.length && !Object.keys(errors).length;
+  $('out').hidden = !ready;
+  $('empty').hidden = ready;
+  if (!ready) {
+    $('empty').textContent = missing.length ? missing.join('、') + 'を入力すると結果が出ます。' : '赤い文字の項目を直すと結果が出ます。';
+    return;
+  }
+  show(Oripa.calculate(input), input);
+}
+
+function show(r, input) {
+  const p = Math.round(r.profit);
+  const what = input.buyAll ? `残り${r.n.toLocaleString('ja-JP')}口を全部買うと` : `${r.n.toLocaleString('ja-JP')}口買うと`;
+  $('verdict').textContent = p === 0 ? `${what}、平均で損も得もなし` : `${what}、平均で${yen(Math.abs(p))}の${p > 0 ? '得' : '損'}`;
+  $('verdict').className = 'verdict ' + (p > 0 ? 'plus' : p < 0 ? 'minus' : '');
+  $('win').textContent = pct(r.win);
+  $('even').textContent = [r.even > 0 ? `トントン ${pct(r.even)}` : '', r.approx ? '概算(シミュレーション)' : ''].filter(Boolean).join('・');
+  $('rate').textContent = (r.returnRate * 100).toFixed(1).replace(/\.0$/, '') + '%';
+  for (const k of ['best', 'profit', 'worst']) {
+    $(k).textContent = signed(r[k]);
+    $(k).className = Math.round(r[k]) > 0 ? 'plus' : Math.round(r[k]) < 0 ? 'minus' : '';
+  }
+  $('cost').textContent = yen(r.cost);
+  $('expected').textContent = yen(r.expected);
+  $('per').textContent = yen(r.perTicket);
+  $('need').textContent = yen(r.cost) + 'を超える額';
+  $('share').textContent = pct(input.remaining / input.total);
+  $('oddsBox').hidden = !input.prizes.length;
+  $('odds').replaceChildren(...input.prizes.map((z, i) => {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    const td = document.createElement('td');
+    th.scope = 'row';
+    th.textContent = `${yen(z.price)} × ${z.count}本`;
+    td.textContent = pct(r.remainOdds[i]);
+    tr.append(th, td);
+    return tr;
+  }));
+}
+
+let timer;
+$('form').addEventListener('input', () => { save(); clearTimeout(timer); timer = setTimeout(update, 120); });
+$('form').addEventListener('submit', (e) => e.preventDefault());
+$('add').addEventListener('click', () => { addRow().querySelector('.p').focus(); save(); update(); });
+$('prizes').addEventListener('click', (e) => {
+  const b = e.target.closest('.del');
+  if (!b) return;
+  b.closest('.prize').remove();
+  $('add').focus();
+  save(); update();
+});
+$('reset').addEventListener('click', () => {
+  if (!confirm('入力をすべて消しますか?')) return;
+  $('form').reset();
+  $('prizes').replaceChildren();
+  addRow();
+  save(); update();
+});
+restore();
+update();
+</script>
+</body>
+</html>
